@@ -1,0 +1,31 @@
+load("//:defs.bzl", "solid_lib", "solid_test")
+
+solid_lib(
+    name = "counter",
+    srcs = ["counter.tsx"],
+    exports = {".": "counter.tsx"},
+    module_name = "@solid-test-fixture/counter",
+    prebundle = True,
+    typecheck = True,
+    deps = ["@third_party//npm/solid-js:solid-js"],
+)
+
+solid_test(
+    name = "counter_dom_test",
+    srcs = ["counter.test.tsx"],
+    env = "happy-dom",
+    deps = [
+        ":counter",
+        "@third_party//npm/solid-js:solid-js",
+    ],
+)
+
+solid_test(
+    name = "counter_browser_test",
+    srcs = ["counter.test.tsx"],
+    env = "browser",
+    deps = [
+        ":counter",
+        "@third_party//npm/solid-js:solid-js",
+    ],
+)
