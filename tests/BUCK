@@ -12,7 +12,7 @@ solid_lib(
 
 solid_test(
     name = "counter_dom_test",
-    srcs = ["counter.test.tsx"],
+    srcs = ["counter.test.ts"],
     env = "happy-dom",
     deps = [
         ":counter",
@@ -22,7 +22,7 @@ solid_test(
 
 solid_test(
     name = "counter_browser_test",
-    srcs = ["counter.test.tsx"],
+    srcs = ["counter.browser.test.tsx"],
     env = "browser",
     deps = [
         ":counter",

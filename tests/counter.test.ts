@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { Counter } from "@solid-test-fixture/counter";
 
 test("Counter renders fine-grained reactive JSX, Show, and For updates", () => {
   const root = document.createElement("div");
   document.body.appendChild(root);
-  const dispose = render(() => <Counter initial={1} label="Stars" />, root);
+  const dispose = render(() => createComponent(Counter, { initial: 1, label: "Stars" }), root);
 
   const count = root.querySelector('[data-testid="count"]')!;
   const doubled = root.querySelector('[data-testid="doubled"]')!;

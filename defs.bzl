@@ -105,6 +105,7 @@ def solid_test(
         srcs,
         deps = [],
         associates = [],
+        env = "happy-dom",
         cli = SOLID_CLI,
         **kwargs):
     """Runs SolidJS unit, happy-dom, or browser tests (supports both `.test.ts` and `.test.tsx`)."""
@@ -115,6 +116,7 @@ def solid_test(
             srcs = srcs,
             deps = deps,
             associates = associates,
+            env = env,
             cli = cli,
             **kwargs
         )
@@ -129,6 +131,7 @@ def solid_test(
         module_name = module_name,
         exports = exports,
         deps = list(deps) + list(associates),
+        platforms = ["browser"] if env == "browser" else ["node"],
         prebundle = True,
         typecheck = False,
         cli = cli,
@@ -145,6 +148,7 @@ def solid_test(
         srcs = [":" + entry_name],
         deps = [":" + cases_name] + list(deps),
         associates = associates,
+        env = env,
         cli = cli,
         **kwargs
     )

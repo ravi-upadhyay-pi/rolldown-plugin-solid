@@ -14,11 +14,11 @@ prelude = bundled
 
 [external_cell_rules_rolldown]
 git_origin = https://github.com/ravi-upadhyay-pi/rules-rolldown.git
-commit_hash = 5787ded76af88ed8d7aeebff81c19927e1673ece
+commit_hash = b33f94998a003bf94f85c6c7ce36923490df1ef5
 
 [external_cell_third_party]
 git_origin = https://github.com/ravi-upadhyay-pi/third-party.git
-commit_hash = 17b5f5812d2c401f64dedb7b70b8fda465fb40b3
+commit_hash = 95e22c187cc97b5d6a2f5a65f9ce869f1beaa36b
 
 [cell_aliases]
 config = prelude
