@@ -6,13 +6,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 
+/// Registers the `solid` library plugin with the `rules-rolldown` runner.
 pub fn register(registry: &mut Registry) {
     registry.library::<SolidPlugin>("solid");
 }
 
+/// Deserialized plugin configuration passed from `solid_plugin()` in `defs.bzl`.
 #[derive(Deserialize)]
 struct SolidPlugin {
     compiler: String,
+    wasm: String,
     #[serde(default = "default_node")]
     node: String,
     #[serde(default = "default_generate")]
@@ -29,6 +32,7 @@ fn default_generate() -> String {
     "dom".to_string()
 }
 
+/// NDJSON request payload written to the persistent Node compiler worker.
 #[derive(Serialize)]
 struct Request<'a> {
     path: &'a str,
@@ -37,12 +41,14 @@ struct Request<'a> {
     hydratable: bool,
 }
 
+/// NDJSON response payload read back from the persistent Node compiler worker.
 #[derive(Deserialize)]
 struct Response {
     code: Option<String>,
     error: Option<String>,
 }
 
+/// Long-lived Node subprocess running the bundled Solid v2 WASI compiler over stdin/stdout.
 struct Worker {
     _child: Child,
     stdin: ChildStdin,
@@ -50,9 +56,13 @@ struct Worker {
 }
 
 impl Worker {
-    fn spawn(node: &str, compiler: &str) -> Result<Self> {
+    /// Spawns a Node worker with `SOLID_COMPILER_WASM` pointing to the staged WASI binary.
+    fn spawn(node: &str, compiler: &str, wasm: &str) -> Result<Self> {
         let mut child = Command::new(node)
+            // Suppress Node's ExperimentalWarning for WASI so stderr stays clean.
+            .arg("--no-warnings")
             .arg(compiler)
+            .env("SOLID_COMPILER_WASM", wasm)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -63,6 +73,7 @@ impl Worker {
         Ok(Self { _child: child, stdin, stdout })
     }
 
+    /// Sends one module over NDJSON and returns the compiled JSX output.
     fn transform(&mut self, request: &Request<'_>) -> Result<String> {
         serde_json::to_writer(&mut self.stdin, request)?;
         self.stdin.write_all(b"\n")?;
@@ -81,18 +92,21 @@ impl Worker {
     }
 }
 
-fn workers() -> &'static Mutex<BTreeMap<(String, String), Worker>> {
-    static WORKERS: OnceLock<Mutex<BTreeMap<(String, String), Worker>>> = OnceLock::new();
+/// Process-wide pool of warm Node workers keyed by `(node, compiler, wasm)` paths so WASI
+/// startup is paid once per CLI invocation.
+fn workers() -> &'static Mutex<BTreeMap<(String, String, String), Worker>> {
+    static WORKERS: OnceLock<Mutex<BTreeMap<(String, String, String), Worker>>> = OnceLock::new();
     WORKERS.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
 impl LibraryPlugin for SolidPlugin {
     fn files(&self) -> Vec<String> {
+        // Only intercept JSX/TSX modules; plain `.ts`/`.js` files bypass the Node worker.
         vec!["**/*.tsx".into(), "**/*.jsx".into()]
     }
 
     fn transform(&self, module: &mut Module) -> Result<()> {
-        let key = (self.node.clone(), self.compiler.clone());
+        let key = (self.node.clone(), self.compiler.clone(), self.wasm.clone());
         let request = Request {
             path: &module.path,
             code: &module.code,
@@ -101,7 +115,7 @@ impl LibraryPlugin for SolidPlugin {
         };
         let mut pool = workers().lock().map_err(|_| anyhow!("SolidJS worker mutex poisoned"))?;
         if !pool.contains_key(&key) {
-            pool.insert(key.clone(), Worker::spawn(&self.node, &self.compiler)?);
+            pool.insert(key.clone(), Worker::spawn(&self.node, &self.compiler, &self.wasm)?);
         }
         let result = pool.get_mut(&key).unwrap().transform(&request);
         match result {
@@ -110,8 +124,9 @@ impl LibraryPlugin for SolidPlugin {
                 Ok(())
             }
             Err(first_err) => {
+                // If a pooled worker died mid-build, respawn once before surfacing the error.
                 pool.remove(&key);
-                let mut fresh = Worker::spawn(&self.node, &self.compiler)?;
+                let mut fresh = Worker::spawn(&self.node, &self.compiler, &self.wasm)?;
                 let code = fresh.transform(&request).map_err(|_| first_err)?;
                 pool.insert(key, fresh);
                 module.code = code;

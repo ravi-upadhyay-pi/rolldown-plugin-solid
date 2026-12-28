@@ -1,5 +1,6 @@
 # Used when this repository is checked out on its own. In a larger workspace, the workspace's
 # `.buckconfig` decides which copies of these cells to use.
+# Cells are independent Buck2 sub-trees with their own target namespaces (`@<cell>//pkg:target`).
 [cells]
 rolldown_plugin_solid = .
 rules_rolldown = rules_rolldown
@@ -7,6 +8,8 @@ third_party = third_party
 prelude = prelude
 none = none
 
+# Fetch external cells automatically when building standalone: `git` checks out pinned commits
+# and `bundled` uses Buck2's built-in standard rule library (`prelude`).
 [external_cells]
 rules_rolldown = git
 third_party = git
@@ -14,12 +17,13 @@ prelude = bundled
 
 [external_cell_rules_rolldown]
 git_origin = https://github.com/ravi-upadhyay-pi/rules-rolldown.git
-commit_hash = b33f94998a003bf94f85c6c7ce36923490df1ef5
+commit_hash = d223d03d1cdbab81c16dc2a99a5ae0fc93d65eb2
 
 [external_cell_third_party]
 git_origin = https://github.com/ravi-upadhyay-pi/third-party.git
-commit_hash = 95e22c187cc97b5d6a2f5a65f9ce869f1beaa36b
+commit_hash = 9151d8f60a06b641462533034f7268711f5d0f95
 
+# Route prelude's `toolchains//...` lookups to the shared Rust/C++ toolchains in `third_party`.
 [cell_aliases]
 config = prelude
 ovr_config = prelude
@@ -27,10 +31,17 @@ fbcode = none
 fbsource = none
 fbcode_macros = none
 buck = none
-toolchains = none
+toolchains = third_party
 
 [parser]
+# Assign every target in these cells to prelude's default host target platform automatically.
 target_platform_detector_spec = target:rolldown_plugin_solid//...->prelude//platforms:default target:rules_rolldown//...->prelude//platforms:default target:third_party//...->prelude//platforms:default
 
 [build]
+# Run build and test actions on the local host platform.
 execution_platforms = prelude//platforms:default
+
+# Resolve every `rolldown_*` target against the Solid plugin toolchain and hermetic Node.js binary.
+[rolldown]
+toolchain = rolldown_plugin_solid//:solid
+node = third_party//node:node

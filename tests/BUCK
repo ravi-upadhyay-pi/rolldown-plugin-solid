@@ -1,31 +1,59 @@
-load("//:defs.bzl", "solid_lib", "solid_test")
+load("@rules_rolldown//:defs.bzl", "rolldown_bundle", "rolldown_lib", "rolldown_test")
+load("//:defs.bzl", "SOLID_TS_OPTIONS", "solid_plugin")
+load(":starlark_core_test.bzl", "check_starlark_core")
 
-solid_lib(
+check_starlark_core()
+
+# Plain `rolldown_lib` wired with the drop-in Solid v2 plugin, typecheck options, and
+# explicit `@solidjs/web` runtime dependency imported by compiled JSX.
+rolldown_lib(
     name = "counter",
-    srcs = ["counter.tsx"],
+    srcs = [
+        "counter.module.css",
+        "counter.tsx",
+    ],
     exports = {".": "counter.tsx"},
     module_name = "@solid-test-fixture/counter",
+    plugins = [solid_plugin()],
     prebundle = True,
-    typecheck = True,
-    deps = ["@third_party//npm/solid-js:solid-js"],
-)
-
-solid_test(
-    name = "counter_dom_test",
-    srcs = ["counter.test.ts"],
-    env = "happy-dom",
+    typecheck = SOLID_TS_OPTIONS,
     deps = [
-        ":counter",
+        "@third_party//npm/scopes/solidjs/web:web",
         "@third_party//npm/solid-js:solid-js",
     ],
 )
 
-solid_test(
+# Verifies the prebundled Solid library bundles and minifies cleanly with `rolldown_bundle`.
+rolldown_bundle(
+    name = "counter_bundle",
+    entry = ":counter",
+    minify = True,
+)
+
+# Exercises TSX compilation, Solid v2 reactivity, and CSS module class toggling in `happy-dom`.
+rolldown_test(
+    name = "counter_dom_test",
+    srcs = ["counter.test.tsx"],
+    env = "happy-dom",
+    plugins = [solid_plugin()],
+    deps = [
+        ":counter",
+        "@third_party//npm/scopes/solidjs/testing-library:testing-library",
+        "@third_party//npm/scopes/solidjs/web:web",
+        "@third_party//npm/solid-js:solid-js",
+    ],
+)
+
+# Exercises real browser layout and computed CSS module styles in headless Chrome.
+rolldown_test(
     name = "counter_browser_test",
     srcs = ["counter.browser.test.tsx"],
     env = "browser",
+    plugins = [solid_plugin()],
     deps = [
         ":counter",
+        "@third_party//npm/scopes/solidjs/testing-library:testing-library",
+        "@third_party//npm/scopes/solidjs/web:web",
         "@third_party//npm/solid-js:solid-js",
     ],
 )
