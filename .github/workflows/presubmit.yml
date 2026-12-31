@@ -1,20 +1,21 @@
+# Runs Weld build and tests (including headless Chrome browser tests) on PRs and pushes to main.
 name: Presubmit
 on:
   pull_request:
   push:
     branches: [main]
 jobs:
-  buck2:
+  weld:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Install Buck2 and configure localhost REAPI caching; Rust and Node come hermetically from `third_party`.
-      - uses: ravi-upadhyay-pi/setup-ci/buck2@main
-      - name: Build and test with Buck2
+      - uses: ravi-upadhyay-pi/setup-ci/weld@main
+        env:
+          POST_JOB_STATUS: ${{ job.status }}
+      - name: Build and test with Weld
         env:
           # Enable headless Chrome so `counter_browser_test` executes in CI.
           ROLLDOWN_BROWSER: google-chrome
         run: |
-          # Build the compiler bundle, CLI plugin, toolchain, typecheck targets, and run DOM + browser tests.
-          buck2 build //...
-          buck2 test //...
+          weld build //...
+          weld test //...

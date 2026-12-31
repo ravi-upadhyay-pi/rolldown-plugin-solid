@@ -1,4 +1,4 @@
-"""Buck2 adapter for compiling SolidJS v2 JSX/TSX with rules-rolldown.
+"""Weld adapter for compiling SolidJS v2 JSX/TSX with rules-rolldown.
 
 Add `@rolldown_plugin_solid//:solid` (or a target declared with `solid_plugin()`) to your
 `rolldown_toolchain(plugins = [...])`, then pass it in `plugins = [...]` on `rolldown_lib` and

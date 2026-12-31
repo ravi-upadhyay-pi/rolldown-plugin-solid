@@ -1,7 +1,7 @@
-"""Public Buck2 plugin definitions, loaded as `//:defs.bzl`."""
+"""Public Weld plugin definitions, loaded as `//:defs.bzl`."""
 
 load(
-    "//buck2:defs.bzl",
+    "//weld:defs.bzl",
     _GENERATES = "GENERATES",
     _SOLID_COMPILER = "SOLID_COMPILER",
     _SOLID_DEFAULT_TSCONFIG = "SOLID_DEFAULT_TSCONFIG",

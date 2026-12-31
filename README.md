@@ -11,17 +11,24 @@ SolidJS v2 JSX/TSX compiler plugin (`//:solid`, `solid_plugin`) and standalone `
 ## Layout
 
 - `starlark/`: build-system-agnostic Starlark helpers (`GENERATES`, `SOLID_TSCONFIG`, `solid_options_error`, `solid_options`).
-- `buck2/` and root `defs.bzl`: Buck2 adapter (`solid_plugin`, `extract_bundle_file`, target constants), re-exported from `//:defs.bzl`.
+- `weld/` and root `defs.bzl`: Weld adapter (`solid_plugin`, `extract_bundle_file`, target constants), re-exported from `//:defs.bzl`.
 - `compiler/` and `plugin/`: Node CJS wrapper around `@solidjs/compiler-wasm32-wasi` and the Rust `solid` `LibraryPlugin`.
 
 ## Usage
 
-Add `@rolldown_plugin_solid//:solid` to your `rolldown_toolchain` and set `[rolldown] node` in `.buckconfig`. `third_party` builds its Rust toolchain with a `rules_blood` cell, which needs a `target_platform_detector_spec` entry and Clang 16+ on `PATH` (or `[blood] cc = /path/to/clang`):
+Add `@rolldown_plugin_solid//:solid` to your `rolldown_toolchain`, register `@third_party//:rust` and `@third_party//:cxx`, and configure `config = {"rolldown": ...}` in `WELD`:
 
-```ini
-[rolldown]
-toolchain = my_app//:toolchain
-node = third_party//node:node
+```python
+repo(
+    name = "my_app",
+    toolchains = ["@third_party//:rust", "@third_party//:cxx"],
+    config = {
+        "rolldown": {
+            "toolchain": "@my_app//:toolchain",
+            "node": "@third_party//node:node",
+        },
+    },
+)
 ```
 
 ```starlark
@@ -69,4 +76,11 @@ solid_plugin(
     generate = "ssr",
     hydratable = True,
 )
+```
+
+## Development
+
+```sh
+weld build //...
+weld test //...
 ```
