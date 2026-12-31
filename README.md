@@ -11,7 +11,7 @@ SolidJS v2 JSX/TSX compiler plugin (`//:solid`, `solid_plugin`) and standalone `
 ## Layout
 
 - `starlark/`: build-system-agnostic Starlark helpers (`GENERATES`, `SOLID_TSCONFIG`, `solid_options_error`, `solid_options`).
-- `weld/` and root `defs.bzl`: Weld adapter (`solid_plugin`, `extract_bundle_file`, target constants), re-exported from `//:defs.bzl`.
+- `rules/` and root `defs.bzl`: Weld adapter (`solid_plugin`, `extract_bundle_file`, target constants), re-exported from `//:defs.bzl`.
 - `compiler/` and `plugin/`: Node CJS wrapper around `@solidjs/compiler-wasm32-wasi` and the Rust `solid` `LibraryPlugin`.
 
 ## Usage

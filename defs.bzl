@@ -1,7 +1,7 @@
 """Public Weld plugin definitions, loaded as `//:defs.bzl`."""
 
 load(
-    "//weld:defs.bzl",
+    "//rules:defs.bzl",
     _GENERATES = "GENERATES",
     _SOLID_COMPILER = "SOLID_COMPILER",
     _SOLID_DEFAULT_TSCONFIG = "SOLID_DEFAULT_TSCONFIG",

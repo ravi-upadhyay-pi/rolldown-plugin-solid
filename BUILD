@@ -1,5 +1,5 @@
 load("@rules_rolldown//:defs.bzl", "rolldown_bundle", "rolldown_lib", "rolldown_toolchain", "tsconfig")
-load("@rules_rolldown//weld:runner.bzl", "plugin_deps")
+load("@rules_rolldown//rules:runner.bzl", "plugin_deps")
 load("@third_party//rust_rules:defs.bzl", "rust_library", "rust_test")
 load(":defs.bzl", "SOLID_TSCONFIG", "extract_bundle_file", "solid_plugin")
 
@@ -14,7 +14,7 @@ rolldown_lib(
     platforms = ["node"],
     types = ["@third_party_npm//npm/scopes/types/node/24.19.5:node"],
     deps = [_COMPILER_PKG],
-    _toolchain = "@rules_rolldown//weld:rolldown",
+    _toolchain = "@rules_rolldown//rules:rolldown",
 )
 
 # Bundle the worker and its JS glue into one CJS file so the Rust plugin can run it via `node`.
@@ -24,7 +24,7 @@ rolldown_bundle(
     format = "cjs",
     platform = "node",
     single_file = True,
-    _toolchain = "@rules_rolldown//weld:rolldown",
+    _toolchain = "@rules_rolldown//rules:rolldown",
 )
 
 # Expose the bundled CJS script as a single-file artifact for `rolldown_plugin(tools = ...)`.

@@ -12,7 +12,7 @@ repo(
 git_dep(
     name = "rules_rolldown",
     url = "https://github.com/ravi-upadhyay-pi/rules-rolldown.git",
-    rev = "0323fa3e9921a5d108a0ac576538b75c44d753d4",
+    rev = "0ebe182b71fc9f8565324adfd54d2aef88790c72",
 )
 
 git_dep(
@@ -24,5 +24,5 @@ git_dep(
 git_dep(
     name = "third_party_npm",
     url = "https://github.com/ravi-upadhyay-pi/third-party-npm.git",
-    rev = "a1f7037d6f998dc311059870c38e88af8210eaaa",
+    rev = "1326ba3fad6f669ea326dcf49b1ab132ba993e91",
 )
