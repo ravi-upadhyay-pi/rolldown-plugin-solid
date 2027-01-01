@@ -24,5 +24,5 @@ git_dep(
 git_dep(
     name = "third_party_npm",
     url = "https://github.com/ravi-upadhyay-pi/third-party-npm.git",
-    rev = "1326ba3fad6f669ea326dcf49b1ab132ba993e91",
+    rev = "7efb004ed9eddc1b709ed28c8be71d09ac517ea4",
 )
