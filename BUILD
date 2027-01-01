@@ -64,9 +64,11 @@ rust_library(
 solid_plugin(name = "solid")
 
 # Rolldown toolchain exporting `//:solid` alongside the stock embedded type checker.
+# Reuse `:toolchain_runner` as `stock_runner` so downstream repos carry one runner binary instead of two.
 rolldown_toolchain(
     name = "toolchain",
     plugins = [":solid"],
+    stock_runner = ":toolchain_runner",
     visibility = ["PUBLIC"],
 )
 
