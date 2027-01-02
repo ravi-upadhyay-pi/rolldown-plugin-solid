@@ -1,38 +1,77 @@
+import type * as NodeFs from "node:fs";
 import readline from "node:readline";
-import { transformSync } from "@babel/core";
-import solidPreset from "babel-preset-solid";
-import tsPreset from "@babel/preset-typescript";
 
-interface TransformRequest {
-  path: string;
-  code: string;
-  generate?: "dom" | "ssr";
+/** Subset of Solid v2 Oxc compiler options forwarded to `@solidjs/compiler-wasm32-wasi`. */
+interface TransformOptions {
+  filename?: string;
+  moduleName?: string;
+  generate?: "dom" | "ssr" | "universal" | "dynamic";
   hydratable?: boolean;
 }
 
+/** Minimal runtime surface exposed by `@solidjs/compiler-wasm32-wasi`. */
+interface CompilerBinding {
+  transform(code: string, options?: TransformOptions): { code: string };
+}
+
+/** One newline-delimited JSON request sent over stdin by the Rust `solid` plugin. */
+interface TransformRequest {
+  path: string;
+  code: string;
+  generate?: "dom" | "ssr" | "universal" | "dynamic";
+  hydratable?: boolean;
+}
+
+/**
+ * Loads `@solidjs/compiler-wasm32-wasi`, redirecting its `.wasm` lookup to
+ * `SOLID_COMPILER_WASM` when running from the single-file CJS bundle.
+ */
+function loadCompiler(): CompilerBinding {
+  const wasmPath = process.env.SOLID_COMPILER_WASM;
+  if (!wasmPath) {
+    return require("@solidjs/compiler-wasm32-wasi") as CompilerBinding;
+  }
+  // The NAPI-RS WASI glue resolves `compiler.wasm32-wasi.wasm` relative to `__dirname`, which
+  // does not contain the `.wasm` file once bundled; intercept fs calls only while loading.
+  const fs = require("node:fs") as typeof NodeFs;
+  const isWasm = (target: unknown) =>
+    typeof target === "string" && target.endsWith("compiler.wasm32-wasi.wasm");
+  const origExists = fs.existsSync;
+  const origRead = fs.readFileSync;
+  fs.existsSync = ((target: Parameters<typeof origExists>[0]) =>
+    isWasm(target) ? origExists(wasmPath) : origExists(target)) as typeof origExists;
+  fs.readFileSync = ((target: Parameters<typeof origRead>[0], ...rest: unknown[]) =>
+    (origRead as (...args: unknown[]) => unknown)(
+      isWasm(target) ? wasmPath : target,
+      ...rest,
+    )) as typeof origRead;
+  try {
+    return require("@solidjs/compiler-wasm32-wasi") as CompilerBinding;
+  } finally {
+    fs.existsSync = origExists;
+    fs.readFileSync = origRead;
+  }
+}
+
+const { transform } = loadCompiler();
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
+// Process one NDJSON transform request per line and write a matching JSON response to stdout.
 rl.on("line", (line) => {
   if (!line.trim()) return;
   try {
     const req = JSON.parse(line) as TransformRequest;
-    const isTs = req.path.endsWith(".ts") || req.path.endsWith(".tsx");
-    const presets: unknown[] = [
-      [solidPreset, { generate: req.generate ?? "dom", hydratable: req.hydratable ?? false }],
-    ];
-    if (isTs) {
-      presets.push([tsPreset, { isTSX: true, allExtensions: true }]);
-    }
-    const result = transformSync(req.code, {
+    const result = transform(req.code, {
       filename: req.path,
-      babelrc: false,
-      configFile: false,
-      sourceMaps: false,
-      presets,
+      // Solid v2 runtime helpers (`template`, `insert`, etc.) live in `@solidjs/web`.
+      moduleName: "@solidjs/web",
+      generate: req.generate ?? "dom",
+      hydratable: req.hydratable ?? false,
     });
-    process.stdout.write(`${JSON.stringify({ code: result?.code ?? "" })}\n`);
+    process.stdout.write(`${JSON.stringify({ code: result.code })}\n`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stdout.write(`${JSON.stringify({ error: message })}\n`);
   }
 });
+rl.on("close", () => process.exit(0));

@@ -1,0 +1,35 @@
+// Public Weld plugin definitions, loaded as `//:defs.weld`.
+load("//rules:defs.weld", rules)
+
+const GENERATES = rules.GENERATES
+const SOLID_COMPILER = rules.SOLID_COMPILER
+const SOLID_DEFAULT_TSCONFIG = rules.SOLID_DEFAULT_TSCONFIG
+const SOLID_PLUGIN_LIB = rules.SOLID_PLUGIN_LIB
+const SOLID_RUNTIME_DEP = rules.SOLID_RUNTIME_DEP
+const SOLID_TSCONFIG = rules.SOLID_TSCONFIG
+const SOLID_WASM = rules.SOLID_WASM
+
+fn solid_plugin(
+    name: str,
+    generate: str = "dom",
+    hydratable: bool = false,
+    runtime_deps: Vec<str> = [SOLID_RUNTIME_DEP],
+    tsconfig: str = SOLID_DEFAULT_TSCONFIG,
+    typings: Vec<str> = [],
+    visibility: Vec<str> = ["PUBLIC"],
+) {
+    rules.solid_plugin(
+        name: name,
+        generate: generate,
+        hydratable: hydratable,
+        runtime_deps: runtime_deps,
+        tsconfig: tsconfig,
+        typings: typings,
+        visibility: visibility,
+    )
+}
+
+rule extract_bundle_file(bundle: Dep, filename: str) {
+    let out = bundle.outputs[0].project(filename)
+    return [DefaultInfo { outputs: [out] }]
+}

@@ -1,0 +1,31 @@
+// Load-time tests for the pure helpers in `//starlark:solid.weld`.
+
+load("//starlark:solid.weld", solid)
+
+fn assert_eq(actual: any, expected: any, label: str) {
+    if actual != expected {
+        fail("$label: expected $expected, got $actual")
+    }
+}
+
+fn assert_eq_opt(actual: Option<str>, expected: Option<str>, label: str) {
+    if actual != expected {
+        fail("$label: expected $expected, got $actual")
+    }
+}
+
+fn check_starlark_core() {
+    assert_eq(solid.GENERATES, ["dom", "ssr", "universal", "dynamic"], "GENERATES")
+    assert_eq(solid.SOLID_TSCONFIG, { "jsx": "preserve", "jsx_import_source": "@solidjs/web" }, "SOLID_TSCONFIG")
+    assert_eq(solid.solid_options(), { "generate": "dom", "hydratable": false }, "default options")
+    for mode in solid.GENERATES {
+        assert_eq_opt(solid.solid_options_error(generate: mode, hydratable: true), None, "valid $mode")
+    }
+    assert_eq(
+        solid.solid_options(generate: "ssr", hydratable: true),
+        { "generate": "ssr", "hydratable": true },
+        "custom options",
+    )
+    let err = solid.solid_options_error(generate: "native")
+    assert_eq_opt(err, "`generate` must be one of dom, ssr, universal, dynamic, got 'native'", "invalid generate")
+}
