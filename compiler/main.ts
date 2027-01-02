@@ -1,4 +1,5 @@
 import type * as NodeFs from "node:fs";
+import type * as NodeWasi from "node:wasi";
 import readline from "node:readline";
 
 /** Subset of Solid v2 Oxc compiler options forwarded to `@solidjs/compiler-wasm32-wasi`. */
@@ -27,9 +28,22 @@ interface TransformRequest {
  * `SOLID_COMPILER_WASM` when running from the single-file CJS bundle.
  */
 function loadCompiler(): CompilerBinding {
+  // The NAPI-RS WASI glue preopens `/` by default, which fails under Landlock sandboxes that deny
+  // opening host root; this compiler transforms source strings purely in memory over stdin/stdout.
+  const wasi = require("node:wasi") as typeof NodeWasi;
+  const OrigWASI = wasi.WASI;
+  wasi.WASI = class extends OrigWASI {
+    constructor(options?: NodeWasi.WASIOptions) {
+      super(options ? { ...options, preopens: {} } : options);
+    }
+  } as typeof OrigWASI;
   const wasmPath = process.env.SOLID_COMPILER_WASM;
   if (!wasmPath) {
-    return require("@solidjs/compiler-wasm32-wasi") as CompilerBinding;
+    try {
+      return require("@solidjs/compiler-wasm32-wasi") as CompilerBinding;
+    } finally {
+      wasi.WASI = OrigWASI;
+    }
   }
   // The NAPI-RS WASI glue resolves `compiler.wasm32-wasi.wasm` relative to `__dirname`, which
   // does not contain the `.wasm` file once bundled; intercept fs calls only while loading.
@@ -50,6 +64,7 @@ function loadCompiler(): CompilerBinding {
   } finally {
     fs.existsSync = origExists;
     fs.readFileSync = origRead;
+    wasi.WASI = OrigWASI;
   }
 }
 
