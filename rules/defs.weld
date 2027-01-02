@@ -1,0 +1,50 @@
+// Weld adapter for compiling SolidJS v2 JSX/TSX with rules-rolldown.
+//
+// Add `@rolldown_plugin_solid//:solid` (or a target declared with `solid_plugin()`) to your
+// `rolldown_toolchain(plugins: [...])`, then pass it in `plugins: [...]` on `rolldown_lib` and
+// `rolldown_test` targets.
+
+load("@rules_rolldown//rules:defs.weld", rolldown)
+load("//starlark:solid.weld", solid)
+
+const GENERATES = solid.GENERATES
+const SOLID_TSCONFIG = solid.SOLID_TSCONFIG
+
+// Single-file Node CJS wrapper around `@solidjs/compiler-wasm32-wasi`.
+const SOLID_COMPILER = "@rolldown_plugin_solid//:compiler"
+// Standalone WASI binary loaded by the Node compiler worker via `SOLID_COMPILER_WASM`.
+const SOLID_WASM = "@rolldown_plugin_solid//:compiler_wasm"
+const SOLID_PLUGIN_LIB = "@rolldown_plugin_solid//:solid_lib"
+const SOLID_RUNTIME_DEP = "@rolldown_plugin_solid//:npm_solid_web"
+const SOLID_DEFAULT_TSCONFIG = "@rolldown_plugin_solid//:tsconfig"
+
+// Declares a `rules-rolldown` library plugin target that compiles SolidJS v2 JSX/TSX.
+fn solid_plugin(
+    name: str,
+    generate: str = "dom",
+    hydratable: bool = false,
+    runtime_deps: Vec<str> = [SOLID_RUNTIME_DEP],
+    tsconfig: str = SOLID_DEFAULT_TSCONFIG,
+    typings: Vec<str> = [],
+    visibility: Vec<str> = ["PUBLIC"],
+) {
+    rolldown.rolldown_plugin(
+        name: name,
+        impl_target: SOLID_PLUGIN_LIB,
+        options: solid.solid_options(generate: generate, hydratable: hydratable),
+        plugin_name: "solid",
+        runtime_deps: runtime_deps,
+        tool_file_names: ["compiler", "wasm"],
+        tool_files: [SOLID_COMPILER, SOLID_WASM],
+        tsconfig: tsconfig,
+        typings: typings,
+        visibility: visibility,
+    )
+}
+
+// Exposes one file from a directory artifact (e.g. an npm package output) as a standalone
+// target that can be passed through `rolldown_plugin(tool_files: ...)`.
+rule extract_bundle_file(bundle: Dep, filename: str) {
+    let out = bundle.outputs[0].project(filename)
+    return [DefaultInfo { outputs: [out] }]
+}

@@ -1,0 +1,28 @@
+// Pure Weldlang helpers for configuring the SolidJS v2 Rolldown plugin.
+
+// Valid output modes accepted by `@solidjs/compiler-wasm32-wasi`.
+const GENERATES: Vec<str> = ["dom", "ssr", "universal", "dynamic"]
+
+// Compiler options that preserve JSX for the Solid transform while typing against `@solidjs/web`.
+const SOLID_TSCONFIG = {
+    "jsx": "preserve",
+    "jsx_import_source": "@solidjs/web",
+}
+
+fn solid_options_error(generate: str = "dom", hydratable: bool = false) -> Option<str> {
+    for mode in GENERATES {
+        if generate == mode { return None }
+    }
+    return "`generate` must be one of dom, ssr, universal, dynamic, got '$generate'"
+}
+
+fn solid_options(generate: str = "dom", hydratable: bool = false) -> Map<str, any> {
+    let error = solid_options_error(generate: generate, hydratable: hydratable)
+    if error != None {
+        fail(error)
+    }
+    return {
+        "generate": generate,
+        "hydratable": hydratable,
+    }
+}

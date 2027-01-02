@@ -24,7 +24,7 @@ enum Generate {
     Dynamic,
 }
 
-/// Deserialized plugin configuration passed from `solid_plugin()` in `defs.bzl`.
+/// Deserialized plugin configuration passed from `solid_plugin()` in `defs.weld`.
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct SolidPlugin {

@@ -1,6 +1,6 @@
-# Weld package exposing pure Starlark Solid plugin helpers.
+// Weld package exposing pure Solid plugin helpers.
 filegroup(
-    name = "rules",
-    srcs = glob(["*.bzl"]),
-    visibility = ["PUBLIC"],
+    name: "rules",
+    srcs: glob(["*.weld"]),
+    visibility: ["PUBLIC"],
 )
