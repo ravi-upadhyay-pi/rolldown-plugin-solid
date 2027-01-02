@@ -20,7 +20,7 @@ git_dep(
 git_dep(
     name: "rules_rolldown",
     url: "https://github.com/ravi-upadhyay-pi/rules-rolldown.git",
-    rev: "28018bb2d34cefebc175d4ff90b5bf2229b67663",
+    rev: "52ec9eff0e84539583e7ad17c810d6b8c4108b75",
 )
 
 git_dep(
