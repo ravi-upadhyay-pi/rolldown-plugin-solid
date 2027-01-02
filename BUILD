@@ -14,25 +14,25 @@ local_repo(
 git_dep(
     name: "weld_rules",
     url: "https://github.com/ravi-upadhyay-pi/weld.git",
-    branch: "main",
+    rev: "caa08e435bed3a06bd575de8087b2d8ecf0262e7",
 )
 
 git_dep(
     name: "rules_rolldown",
     url: "https://github.com/ravi-upadhyay-pi/rules-rolldown.git",
-    rev: "660bd87a1286a55a15272515211d691efdda5e22",
+    rev: "28018bb2d34cefebc175d4ff90b5bf2229b67663",
 )
 
 git_dep(
     name: "third_party",
     url: "https://github.com/ravi-upadhyay-pi/third-party.git",
-    rev: "82713ab70a5deee8e6b92112941303ed36c7948e",
+    rev: "00cd2aa540692bfc2ab4807b925be01a0069388d",
 )
 
 git_dep(
     name: "third_party_npm",
     url: "https://github.com/ravi-upadhyay-pi/third-party-npm.git",
-    rev: "7efb004ed9eddc1b709ed28c8be71d09ac517ea4",
+    rev: "97dc4bc185fb188377014ca30f2089bd39c455ef",
 )
 
 load("@rules_rolldown//rules:defs.weld", rolldown)
