@@ -74,3 +74,4 @@ rl.on("line", (line) => {
     process.stdout.write(`${JSON.stringify({ error: message })}\n`);
   }
 });
+rl.on("close", () => process.exit(0));

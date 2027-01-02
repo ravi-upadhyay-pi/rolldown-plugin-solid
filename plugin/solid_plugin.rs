@@ -2,11 +2,11 @@ use anyhow::{Context, Result, anyhow, bail};
 use rolldown_plugin_api::{HostContext, LibraryPlugin, Module, Registry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::thread;
 
 /// Registers the `solid` library plugin with the `rules-rolldown` runner.
 pub fn register(registry: &mut Registry) -> Result<()> {
@@ -59,9 +59,17 @@ enum TransformError {
 
 /// Long-lived Node subprocess running the bundled Solid v2 WASI compiler over stdin/stdout.
 struct Worker {
-    _child: Child,
-    stdin: ChildStdin,
+    child: Child,
+    stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 impl Worker {
@@ -82,15 +90,19 @@ impl Worker {
         let stdin = child.stdin.take().ok_or_else(|| anyhow!("missing worker stdin"))?;
         let stdout =
             BufReader::new(child.stdout.take().ok_or_else(|| anyhow!("missing worker stdout"))?);
-        Ok(Self { _child: child, stdin, stdout })
+        Ok(Self { child, stdin: Some(stdin), stdout })
     }
 
     /// Sends one module over NDJSON and returns the compiled JSX output.
     fn transform(&mut self, request: &Request<'_>) -> Result<String, TransformError> {
-        serde_json::to_writer(&mut self.stdin, request)
+        let stdin = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| TransformError::Worker(anyhow!("worker stdin already closed")))?;
+        serde_json::to_writer(&mut *stdin, request)
             .map_err(|error| TransformError::Worker(error.into()))?;
-        self.stdin.write_all(b"\n").map_err(|error| TransformError::Worker(error.into()))?;
-        self.stdin.flush().map_err(|error| TransformError::Worker(error.into()))?;
+        stdin.write_all(b"\n").map_err(|error| TransformError::Worker(error.into()))?;
+        stdin.flush().map_err(|error| TransformError::Worker(error.into()))?;
         let mut line = String::new();
         let read = self
             .stdout
@@ -117,16 +129,101 @@ impl Worker {
     }
 }
 
+const MAX_POOL_WORKERS: usize = 4;
+
 type WorkerKey = (PathBuf, PathBuf, PathBuf);
 
-/// Process-wide pool of warm Node workers keyed by `(node, compiler, wasm)` paths so WASI
-/// startup is paid once per runner invocation.
-fn workers() -> &'static Mutex<BTreeMap<WorkerKey, Worker>> {
-    static WORKERS: OnceLock<Mutex<BTreeMap<WorkerKey, Worker>>> = OnceLock::new();
-    WORKERS.get_or_init(|| Mutex::new(BTreeMap::new()))
+struct PoolState<W> {
+    idle: Vec<W>,
+    active: usize,
+}
+
+/// Bounded pool that releases its lock while workers execute IPC transforms.
+struct WorkerPool<W> {
+    max: usize,
+    state: Mutex<PoolState<W>>,
+    ready: Condvar,
+}
+
+struct Lease<W> {
+    pool: Arc<WorkerPool<W>>,
+    worker: Option<W>,
+}
+
+impl<W> Lease<W> {
+    fn worker_mut(&mut self) -> &mut W {
+        self.worker.as_mut().expect("leased worker missing")
+    }
+
+    fn discard(mut self) {
+        self.worker = None;
+    }
+}
+
+impl<W> Drop for Lease<W> {
+    fn drop(&mut self) {
+        let mut state = self.pool.state.lock().unwrap_or_else(PoisonError::into_inner);
+        match self.worker.take() {
+            Some(worker) => state.idle.push(worker),
+            None => state.active -= 1,
+        }
+        self.pool.ready.notify_one();
+    }
+}
+
+impl<W> WorkerPool<W> {
+    fn new(max: usize) -> Arc<Self> {
+        Arc::new(Self {
+            max: max.max(1),
+            state: Mutex::new(PoolState { idle: Vec::new(), active: 0 }),
+            ready: Condvar::new(),
+        })
+    }
+
+    fn acquire(self: &Arc<Self>, spawn: impl FnOnce() -> Result<W>) -> Result<Lease<W>> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Some(worker) = state.idle.pop() {
+                return Ok(Lease { pool: Arc::clone(self), worker: Some(worker) });
+            }
+            if state.active < self.max {
+                state.active += 1;
+                drop(state);
+                match spawn() {
+                    Ok(worker) => return Ok(Lease { pool: Arc::clone(self), worker: Some(worker) }),
+                    Err(error) => {
+                        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                        state.active -= 1;
+                        self.ready.notify_one();
+                        return Err(error);
+                    }
+                }
+            }
+            state = self.ready.wait(state).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
+fn max_workers() -> usize {
+    thread::available_parallelism().map_or(1, |count| count.get().min(MAX_POOL_WORKERS))
+}
+
+/// Process-wide pools of warm Node workers keyed by `(node, compiler, wasm)` paths so WASI
+/// startup is amortized across transforms without serializing concurrent libraries.
+fn pool_for(key: WorkerKey) -> Arc<WorkerPool<Worker>> {
+    static POOLS: OnceLock<Mutex<BTreeMap<WorkerKey, Arc<WorkerPool<Worker>>>>> = OnceLock::new();
+    let mut pools = POOLS
+        .get_or_init(|| Mutex::new(BTreeMap::new()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(pools.entry(key).or_insert_with(|| WorkerPool::new(max_workers())))
 }
 
 impl LibraryPlugin for SolidPlugin {
+    fn is_per_file(&self) -> bool {
+        true
+    }
+
     fn files(&self) -> Vec<String> {
         // Only intercept JSX/TSX modules; plain `.ts`/`.js` files bypass the Node worker.
         vec!["**/*.tsx".into(), "**/*.jsx".into()]
@@ -138,31 +235,27 @@ impl LibraryPlugin for SolidPlugin {
         let compiler =
             ctx.tool("compiler").context("missing `compiler` tool for SolidJS plugin")?;
         let wasm = ctx.tool("wasm").context("missing `wasm` tool for SolidJS plugin")?;
-        let key = (node.to_path_buf(), compiler.to_path_buf(), wasm.to_path_buf());
+        let pool = pool_for((node.to_path_buf(), compiler.to_path_buf(), wasm.to_path_buf()));
         let request = Request {
             path: &module.path,
             code: &module.code,
             generate: self.generate,
             hydratable: self.hydratable,
         };
-        let mut pool = workers().lock().map_err(|_| anyhow!("SolidJS worker mutex poisoned"))?;
-        let worker = match pool.entry(key.clone()) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(Worker::spawn(node, compiler, wasm)?),
-        };
-        match worker.transform(&request) {
+        let mut lease = pool.acquire(|| Worker::spawn(node, compiler, wasm))?;
+        match lease.worker_mut().transform(&request) {
             Ok(code) => {
                 module.code = code;
                 Ok(())
             }
             Err(TransformError::Compiler(message)) => bail!(message),
             Err(TransformError::Worker(first_error)) => {
-                // If a pooled worker died mid-build, respawn once before surfacing the error.
-                pool.remove(&key);
-                let mut fresh = Worker::spawn(node, compiler, wasm)?;
-                let retry = fresh.transform(&request);
-                if !matches!(retry, Err(TransformError::Worker(_))) {
-                    pool.insert(key, fresh);
+                // If a pooled worker died mid-build, drop it and respawn once before failing.
+                lease.discard();
+                let mut fresh = pool.acquire(|| Worker::spawn(node, compiler, wasm))?;
+                let retry = fresh.worker_mut().transform(&request);
+                if matches!(retry, Err(TransformError::Worker(_))) {
+                    fresh.discard();
                 }
                 module.code = resolve_retry(first_error, retry)?;
                 Ok(())
@@ -321,5 +414,44 @@ mod tests {
 
         // Assert: the original worker failure is preserved.
         assert_eq!(error.to_string(), "worker exited unexpectedly");
+    }
+
+    #[test]
+    fn worker_pool_discard_releases_slot_and_reuses_healthy_worker() {
+        // Arrange: a pool capped at 1 worker and a monotonic spawn counter.
+        let pool = WorkerPool::new(1);
+        let spawned = std::sync::atomic::AtomicUsize::new(0);
+        let next = || Ok(spawned.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+
+        // Act: borrow and return, borrow again (reused), discard, then borrow (respawned).
+        let first = {
+            let mut lease = pool.acquire(&next).unwrap();
+            *lease.worker_mut()
+        };
+        let second = {
+            let mut lease = pool.acquire(&next).unwrap();
+            let id = *lease.worker_mut();
+            lease.discard();
+            id
+        };
+        let third = {
+            let mut lease = pool.acquire(&next).unwrap();
+            *lease.worker_mut()
+        };
+
+        // Assert: healthy worker is reused and discarded slot allows a fresh spawn.
+        assert_eq!([first, second, third], [0, 0, 1]);
+    }
+
+    #[test]
+    fn solid_plugin_is_per_file_returns_true() {
+        // Arrange: a default SolidPlugin instance.
+        let plugin = SolidPlugin { generate: Generate::Dom, hydratable: false };
+
+        // Act: query per-file independence.
+        let per_file = plugin.is_per_file();
+
+        // Assert: SolidPlugin declares per-file compilation safety.
+        assert!(per_file);
     }
 }
